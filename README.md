@@ -35,7 +35,7 @@ python xbled.py list         # show detected controllers
 
 - The setting is **not persistent** — the LED returns to full brightness when the controller power-cycles. Just run it again.
 - Completely reversible and safe: it uses the same command the Xbox console sends, via Microsoft's `xboxgip.sys` driver.
-- Wireless: only works if your controller/dongle enumerates as an Xbox GIP device (wired USB always does).
+- **USB cable only.** The GameSir 2.4GHz dongle accepts the LED command but doesn't forward it to the controller over the radio (verified on a G7 Pro), so wireless doesn't work. GuideDim detects the dongle and tells you.
 
 ## Credits
 

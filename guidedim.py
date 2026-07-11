@@ -126,20 +126,28 @@ class GuideDimApp:
                     self.results.put(("error", "No controller found — plug it in and try again"))
                     return
             if mode is None:
-                self.results.put(("ok", f"Connected — {len(self.devices)} controller(s)"))
+                if all(xbled.is_wireless_dongle(d) for d in self.devices):
+                    self.results.put(("error", "Wireless dongle detected — LED control needs a USB cable"))
+                else:
+                    self.results.put(("ok", f"Connected — {len(self.devices)} controller(s)"))
+                return
+            targets = [d for d in self.devices if not xbled.is_wireless_dongle(d)]
+            if not targets:
+                self.results.put(("error", "Wireless dongle doesn't forward LED commands — use a USB cable"))
                 return
             self.sequence = self.sequence % 255 + 1
             try:
-                for d in self.devices:
-                    xbled.set_led(self.handle, d, mode, brightness, self.sequence)
+                for d in targets:
+                    xbled.set_led(self.handle, d["id"], mode, brightness, self.sequence)
             except OSError:
                 # controller likely reconnected with a new deviceId — re-enumerate once
                 self.devices = xbled.enumerate_devices(self.handle, stop_on_first=True)
-                if not self.devices:
+                targets = [d for d in self.devices if not xbled.is_wireless_dongle(d)]
+                if not targets:
                     self.results.put(("error", "Controller lost — reconnect it"))
                     return
-                for d in self.devices:
-                    xbled.set_led(self.handle, d, mode, brightness, self.sequence)
+                for d in targets:
+                    xbled.set_led(self.handle, d["id"], mode, brightness, self.sequence)
             if mode == xbled.MODE_OFF:
                 self.results.put(("ok", "LED off"))
             else:

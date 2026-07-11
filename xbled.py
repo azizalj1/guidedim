@@ -119,11 +119,15 @@ def overlapped_io(h, func, buf, nbytes, timeout_ms):
 
 
 def enumerate_devices(h, attempts=16, read_timeout_ms=300, stop_on_first=False):
-    """Trigger re-enumeration and collect deviceIds from announce messages (cmd 0x01/0x02)."""
+    """Trigger re-enumeration and collect devices from announce messages (cmd 0x01/0x02).
+
+    Returns a list of dicts: {"id": deviceId, "vid": int|None, "pid": int|None}.
+    VID/PID come from the cmd 0x02 announce payload (offset 8: u16 vid, u16 pid).
+    """
     bytes_ret = wintypes.DWORD(0)
     kernel32.DeviceIoControl(h, GIP_REENUMERATE, None, 0, None, 0, ctypes.byref(bytes_ret), None)
 
-    devices = []
+    devices = {}
     buf = ctypes.create_string_buffer(1024)
     quiet_reads_after_hit = 0
     for _ in range(attempts):
@@ -136,9 +140,20 @@ def enumerate_devices(h, attempts=16, read_timeout_ms=300, stop_on_first=False):
                     break
             continue
         device_id, command_id = struct.unpack_from("<QB", buf.raw, 0)
-        if command_id in (0x01, 0x02) and device_id not in devices:
-            devices.append(device_id)
-    return devices
+        if command_id not in (0x01, 0x02):
+            continue
+        dev = devices.setdefault(device_id, {"id": device_id, "vid": None, "pid": None})
+        if command_id == 0x02 and rd >= GIP_HEADER_SIZE + 12:
+            dev["vid"], dev["pid"] = struct.unpack_from("<HH", buf.raw, GIP_HEADER_SIZE + 8)
+    return list(devices.values())
+
+
+# GameSir 2.4GHz dongle: accepts LED writes but does not forward them over the radio.
+WIRELESS_DONGLE_PIDS = {(0x3537, 0x109C)}
+
+
+def is_wireless_dongle(dev):
+    return (dev["vid"], dev["pid"]) in WIRELESS_DONGLE_PIDS
 
 
 def set_led(h, device_id, mode, brightness, sequence=1):
@@ -178,7 +193,9 @@ def main():
             )
         if cmd == "list":
             for d in devices:
-                print(f"deviceId: {d:#018x}")
+                vidpid = (f"{d['vid']:04x}:{d['pid']:04x}" if d["vid"] is not None else "????:????")
+                extra = "  (wireless dongle - LED control needs a USB cable)" if is_wireless_dongle(d) else ""
+                print(f"deviceId: {d['id']:#018x}  [{vidpid}]{extra}")
             return
 
         if cmd == "off":
@@ -191,9 +208,13 @@ def main():
             brightness = int(args[1]) if len(args) > 1 else BRIGHTNESS_DEFAULT
 
         for d in devices:
-            set_led(h, d, mode, brightness)
-            print(f"LED {cmd} (mode={mode:#04x}, brightness={brightness}) -> device {d:#018x}")
-        print("Note: setting is volatile — it resets when the controller power-cycles.")
+            if is_wireless_dongle(d):
+                print(f"device {d['id']:#018x} is a wireless dongle - it does not forward "
+                      "LED commands to the controller. Connect via USB cable instead.")
+                continue
+            set_led(h, d["id"], mode, brightness)
+            print(f"LED {cmd} (mode={mode:#04x}, brightness={brightness}) -> device {d['id']:#018x}")
+        print("Note: setting is volatile - it resets when the controller power-cycles.")
     finally:
         kernel32.CloseHandle(h)
 

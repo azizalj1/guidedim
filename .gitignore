@@ -1,5 +1,6 @@
-# local research notes, not part of the release
+# local research notes and debug scripts, not part of the release
 g7pro-led-findings.md
+scratch_*.py
 
 __pycache__/
 *.pyc
