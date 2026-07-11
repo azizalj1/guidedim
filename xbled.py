@@ -207,13 +207,18 @@ def main():
             mode = MODE_ON
             brightness = int(args[1]) if len(args) > 1 else BRIGHTNESS_DEFAULT
 
+        actioned = 0
         for d in devices:
             if is_wireless_dongle(d):
                 print(f"device {d['id']:#018x} is a wireless dongle - it does not forward "
                       "LED commands to the controller. Connect via USB cable instead.")
                 continue
             set_led(h, d["id"], mode, brightness)
+            actioned += 1
             print(f"LED {cmd} (mode={mode:#04x}, brightness={brightness}) -> device {d['id']:#018x}")
+        if actioned == 0:
+            # only wireless dongle(s) present: nothing was actually changed
+            sys.exit(1)
         print("Note: setting is volatile - it resets when the controller power-cycles.")
     finally:
         kernel32.CloseHandle(h)
