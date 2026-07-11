@@ -1,0 +1,7 @@
+# local research notes, not part of the release
+g7pro-led-findings.md
+
+__pycache__/
+*.pyc
+.venv/
+venv/
